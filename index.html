@@ -1,0 +1,417 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beta Deployment Ops</title>
+<meta name="description" content="A work sample: how a 50-home home-robot beta could be readied, installed, serviced and turned into better eval coverage. Synthetic data, every assumption editable.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#f7f6f2; --panel:#ffffff; --ink:#1d1d1b; --muted:#6b6a64; --line:#e4e2da;
+  --accent:#2f6b4f; --accent-soft:#e3efe8; --warn:#b7791f; --warn-soft:#fbf0dc;
+  --bad:#b23b3b; --bad-soft:#f8e3e3; --info:#2f5d8a; --info-soft:#e2ebf5;
+  --p0:#b23b3b; --p1:#d0782b; --p2:#2f5d8a; --p3:#7a7a72;
+  --radius:12px; --shadow:0 1px 2px rgba(0,0,0,.04),0 4px 16px rgba(0,0,0,.04);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#141413; --panel:#1d1d1b; --ink:#efede6; --muted:#a19f97; --line:#33322e;
+    --accent:#6fbf95; --accent-soft:#1f3329; --warn:#e0a84a; --warn-soft:#3a2f1c;
+    --bad:#e27272; --bad-soft:#3b2222; --info:#79a7d6; --info-soft:#1e2a38;
+    --p0:#e27272; --p1:#e8a060; --p2:#79a7d6; --p3:#a19f97; --shadow:none;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#141413; --panel:#1d1d1b; --ink:#efede6; --muted:#a19f97; --line:#33322e;
+  --accent:#6fbf95; --accent-soft:#1f3329; --warn:#e0a84a; --warn-soft:#3a2f1c;
+  --bad:#e27272; --bad-soft:#3b2222; --info:#79a7d6; --info-soft:#1e2a38;
+  --p0:#e27272; --p1:#e8a060; --p2:#79a7d6; --p3:#a19f97; --shadow:none;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+a{color:var(--accent)}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 16px 64px}
+header h1{font-size:26px;margin:0 0 4px;letter-spacing:-.01em}
+header p.lede{margin:0;color:var(--muted);max-width:760px}
+.tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:99px;background:var(--accent-soft);color:var(--accent);font-weight:600;margin-bottom:10px}
+nav.tabs{display:flex;gap:6px;flex-wrap:wrap;margin:22px 0 16px;border-bottom:1px solid var(--line)}
+nav.tabs button{appearance:none;border:0;background:none;color:var(--muted);padding:10px 12px;font:inherit;font-weight:600;cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+nav.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--accent)}
+section.tab{display:none}
+section.tab.on{display:block}
+.grid{display:grid;gap:14px}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (max-width:860px){.g4{grid-template-columns:repeat(2,minmax(0,1fr))}.g3,.g2{grid-template-columns:1fr}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);min-width:0}
+.card h3{margin:0 0 8px;font-size:15px}
+.card p.sub{margin:-4px 0 10px;color:var(--muted);font-size:13px}
+.kpi .v{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.kpi .l{color:var(--muted);font-size:13px}
+.kpi .d{font-size:12px;color:var(--muted);margin-top:2px}
+.controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px 18px;margin-bottom:14px}
+.controls label{font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:4px}
+.controls label span.val{color:var(--ink);font-weight:600}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select,input[type=number]{font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel)}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--accent-soft)}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;font-weight:600}
+.go{background:var(--accent-soft);color:var(--accent)}
+.prep{background:var(--warn-soft);color:var(--warn)}
+.defer{background:var(--bad-soft);color:var(--bad)}
+.tier{color:#fff}
+.t0{background:var(--p0)}.t1{background:var(--p1)}.t2{background:var(--p2)}.t3{background:var(--p3)}
+#map{height:430px;border-radius:10px;border:1px solid var(--line)}
+.note{font-size:13px;color:var(--muted)}
+.assume{background:var(--info-soft);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:13px}
+.assume b{color:var(--info)}
+.chartbox{position:relative;height:260px}
+ul.tight{margin:6px 0 0;padding-left:18px}
+ul.tight li{margin:3px 0}
+.detail{font-size:13px}
+.detail h4{margin:0 0 6px;font-size:14px}
+.bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.bar>i{display:block;height:100%;background:var(--accent)}
+footer{margin-top:36px;color:var(--muted);font-size:12.5px;border-top:1px solid var(--line);padding-top:14px}
+.btn{appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--ink);font:inherit;font-size:13px;padding:6px 10px;border-radius:8px;cursor:pointer}
+.btn:hover{border-color:var(--accent)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.plan h4{margin:0 0 4px}
+.plan p{margin:0 0 10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <span class="tag">Work sample · synthetic data</span>
+  <h1>Beta Deployment Ops</h1>
+  <p class="lede">A working model of how a 50-home home-robot beta could be run end to end: which homes are ready, how installs get sequenced and routed, how a small field team keeps every robot up, and how what we learn in real homes feeds the eval sets. Every number below is an assumption you can change.</p>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button role="tab" aria-selected="true" data-tab="ready">1 · Home readiness</button>
+  <button role="tab" aria-selected="false" data-tab="install">2 · Install waves</button>
+  <button role="tab" aria-selected="false" data-tab="service">3 · Service desk</button>
+  <button role="tab" aria-selected="false" data-tab="eval">4 · Eval coverage</button>
+  <button role="tab" aria-selected="false" data-tab="plan">First 30 days</button>
+</nav>
+
+<!-- 1. READINESS -->
+<section class="tab on" id="tab-ready">
+  <div class="assume"><b>Why this first:</b> in a home beta, most bad installs are decided before the van leaves. A short pre-install survey (photos + a few measurements) sorts every home into Go, Go with prep, or Defer, and turns "prep" into a packing list.</div>
+  <div class="controls" style="margin-top:14px">
+    <label>Minimum doorway width (in) <span class="val" id="v-door">30</span><input type="range" id="c-door" min="26" max="34" step="1" value="30"></label>
+    <label>Minimum Wi-Fi upload (Mbps) <span class="val" id="v-wifi">10</span><input type="range" id="c-wifi" min="2" max="40" step="1" value="10"></label>
+    <label>Clutter level that needs a reset visit <span class="val" id="v-clutter">4</span><input type="range" id="c-clutter" min="2" max="5" step="1" value="4"></label>
+    <label>Homes surveyed <span class="val" id="v-n">60</span><input type="range" id="c-n" min="50" max="90" step="5" value="60"></label>
+  </div>
+  <div class="grid g4" id="ready-kpis"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Surveyed homes</h3><p class="sub">Click a home for its prep list.</p><div class="tablewrap" style="max-height:420px"><table id="ready-table"></table></div></div>
+    <div class="grid" style="align-content:start">
+      <div class="card"><h3>Top blockers across the cohort</h3><div class="chartbox"><canvas id="ch-blockers"></canvas></div></div>
+      <div class="card detail" id="home-detail"><h4>Pick a home</h4><span class="note">The prep list, what goes in the van, and who calls the family.</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 2. INSTALL -->
+<section class="tab" id="tab-install">
+  <div class="assume"><b>How it plans:</b> Go and Go-with-prep homes are swept by direction from the base and cut into balanced tech-days, each day is routed (nearest-neighbor + 2-opt), and the calendar respects install time, drive time and a hard end of day. Waves let the team fix what wave 1 teaches before wave 2.</div>
+  <div class="controls" style="margin-top:14px">
+    <label>Field techs <span class="val" id="v-techs">2</span><input type="range" id="c-techs" min="1" max="4" step="1" value="2"></label>
+    <label>Hours on site per install (map, dock, family onboarding) <span class="val" id="v-ins">3</span><input type="range" id="c-ins" min="1.5" max="5" step="0.5" value="3"></label>
+    <label>Workday length (h) <span class="val" id="v-day">9</span><input type="range" id="c-day" min="7" max="11" step="0.5" value="9"></label>
+    <label>Homes per wave <span class="val" id="v-wave">10</span><input type="range" id="c-wave" min="5" max="25" step="5" value="10"></label>
+  </div>
+  <div class="grid g4" id="install-kpis"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Routes by tech-day</h3><p class="sub">Base assumed in Redwood City (where the role is listed).</p><div id="map"></div></div>
+    <div class="card"><h3>Install calendar</h3><p class="sub">Wave → day → tech, with drive and finish time.</p><div class="tablewrap" style="max-height:430px"><table id="install-table"></table></div></div>
+  </div>
+</section>
+
+<!-- 3. SERVICE -->
+<section class="tab" id="tab-service">
+  <div class="assume"><b>How it simulates:</b> each robot can raise a ticket each day. Tickets are triaged into four tiers with response targets. Remote fixes are tried first; the rest queue for a home visit, served by tier then age, limited by the tech time left after installs. Parts not in the van add days; some visits need a second trip. It reports uptime, SLA hit rate by tier, backlog, and what parts each van should carry.</div>
+  <div class="controls" style="margin-top:14px">
+    <label>Robots in homes <span class="val" id="v-robots">50</span><input type="range" id="c-robots" min="10" max="150" step="10" value="50"></label>
+    <label>Field techs <span class="val" id="v-stechs">2</span><input type="range" id="c-stechs" min="1" max="5" step="1" value="2"></label>
+    <label>Home visits per tech per day <span class="val" id="v-visits">3</span><input type="range" id="c-visits" min="2" max="6" step="1" value="3"></label>
+    <label>Tech time on installs and planned maintenance <span class="val" id="v-busy">50%</span><input type="range" id="c-busy" min="0" max="80" step="10" value="50"></label>
+    <label>Share of tickets fixed remotely <span class="val" id="v-remote">55%</span><input type="range" id="c-remote" min="20" max="85" step="5" value="55"></label>
+    <label>Issue rate vs. baseline <span class="val" id="v-rate">1.0×</span><input type="range" id="c-rate" min="0.5" max="3" step="0.25" value="1"></label>
+    <label>Days simulated <span class="val" id="v-days">60</span><input type="range" id="c-days" min="30" max="120" step="10" value="60"></label>
+  </div>
+  <div class="grid g4" id="svc-kpis"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Open tickets waiting for a visit</h3><div class="chartbox"><canvas id="ch-backlog"></canvas></div></div>
+    <div class="card"><h3>SLA hit rate by tier</h3><div class="chartbox"><canvas id="ch-sla"></canvas></div></div>
+  </div>
+  <div class="assume" id="svc-insight" style="margin-top:14px"></div>
+  <div class="grid g2" style="margin-top:14px">
+    <div class="card"><h3>Ticket tiers</h3><div class="tablewrap"><table id="tier-table"></table></div></div>
+    <div class="card"><h3>Two-week van kit (per tech)</h3><p class="sub">Expected part demand over 14 days × 1.5 safety stock, split across vans.</p><div class="tablewrap"><table id="kit-table"></table></div></div>
+  </div>
+</section>
+
+<!-- 4. EVAL -->
+<section class="tab" id="tab-eval">
+  <div class="assume"><b>The idea:</b> the beta's real homes tell you what the eval sets should look like. Compare the mix of conditions in beta homes (floors, kitchen layout, pets, kids, clutter) with the mix in the current eval scenes, and build next the scenes with the biggest gap.</div>
+  <div class="controls" style="margin-top:14px">
+    <label>Eval scenes to build next <span class="val" id="v-build">4</span><input type="range" id="c-build" min="2" max="8" step="1" value="4"></label>
+    <label>Current eval mix (assumed) <select id="c-mix"><option value="lab">Lab-style: tidy, hardwood, island kitchens</option><option value="mixed">Partly real: some carpet and clutter</option></select></label>
+  </div>
+  <div class="grid g2">
+    <div class="card"><h3>Beta homes vs. eval scenes</h3><p class="sub">Share of homes with each condition vs. share of eval scenes that include it.</p><div class="chartbox" style="height:360px"><canvas id="ch-eval"></canvas></div></div>
+    <div class="card"><h3>Build next</h3><p class="sub">Ranked by gap × how many beta homes it touches.</p><div class="tablewrap"><table id="eval-table"></table></div><p class="note" style="margin-top:10px">The same survey that gates installs feeds this list, so ops data and model data stay one dataset.</p></div>
+  </div>
+</section>
+
+<!-- PLAN -->
+<section class="tab" id="tab-plan">
+  <div class="grid g3 plan">
+    <div class="card"><h4>Week 1 · Learn the robot and the team</h4><p>Ride along on installs and demo-set builds. Write down every step, every part, every handoff. Agree the four ticket tiers and their response targets with product and hardware.</p></div>
+    <div class="card"><h4>Weeks 2–3 · Make the pipeline real</h4><p>Ship the pre-install survey, the readiness rules and the van kit. Stand up one ticket queue with remote triage first. Plan wave 1 so every install has a named owner and a finish time.</p></div>
+    <div class="card"><h4>Week 4 · Close the loop</h4><p>Run wave 1, then a short review: what broke, what took too long, what the families asked. Update the rules before wave 2. Send the ML team the coverage gap so the next eval builds match real homes.</p></div>
+  </div>
+  <div class="card" style="margin-top:14px">
+    <h3>What this sample is and isn't</h3>
+    <ul class="tight">
+      <li>Built from public information only. All homes, tickets and rates are synthetic; every assumption sits next to the number it drives and can be changed.</li>
+      <li>It is not a guess at anyone's internal data. It is the shape of the system I'd want on day one, ready to be filled with real numbers.</li>
+      <li>The routing and service model follow the same approach I use today to run a field team servicing robotic food machines: tiered SLAs, remote-first triage, and daily routes planned in minutes instead of hours.</li>
+    </ul>
+  </div>
+</section>
+
+<footer>
+  Work sample by Nirav Sampat. Synthetic data; not affiliated with or endorsed by any company named. Built with Claude Code. Map data © OpenStreetMap contributors.
+</footer>
+</div>
+
+<script>
+// ---------- utilities ----------
+function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.imul(seed^seed>>>15,1|seed);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+const $=s=>document.querySelector(s);
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+function pick(r,arr,w){if(!w)return arr[Math.floor(r()*arr.length)];let s=w.reduce((a,b)=>a+b,0),x=r()*s;for(let i=0;i<arr.length;i++){x-=w[i];if(x<=0)return arr[i]}return arr[arr.length-1]}
+function hav(a,b){const R=6371,toR=Math.PI/180;const dLat=(b.lat-a.lat)*toR,dLng=(b.lng-a.lng)*toR;const x=Math.sin(dLat/2)**2+Math.cos(a.lat*toR)*Math.cos(b.lat*toR)*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+const ROAD=1.35, KMH=38; // road factor and Bay Area average speed (assumed)
+const driveMin=(a,b)=>hav(a,b)*ROAD/KMH*60;
+const fmtT=h=>{const hh=Math.floor(h),mm=Math.round((h-hh)*60);return `${(hh>12?hh-12:hh)}:${String(mm).padStart(2,'0')} ${hh>=12?'pm':'am'}`};
+const charts={};
+function chart(id,cfg){if(charts[id])charts[id].destroy();charts[id]=new Chart(document.getElementById(id),cfg)}
+function baseOpts(extra){const ink=css('--muted'),line=css('--line');return Object.assign({responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:ink,boxWidth:12}}},scales:{x:{ticks:{color:ink},grid:{color:line}},y:{ticks:{color:ink},grid:{color:line},beginAtZero:true}}},extra||{})}
+
+// ---------- synthetic cohort ----------
+const BASE={name:'Base (Redwood City)',lat:37.4852,lng:-122.2364};
+const CITIES=[['Redwood City',37.4852,-122.2364,6],['Palo Alto',37.4419,-122.143,6],['Menlo Park',37.453,-122.1817,5],['San Carlos',37.5072,-122.2605,4],['San Mateo',37.563,-122.3255,5],['Burlingame',37.5841,-122.3661,3],['Mountain View',37.3861,-122.0839,5],['Sunnyvale',37.3688,-122.0363,4],['Cupertino',37.323,-122.0322,3],['San Jose',37.3182,-121.9263,4],['San Francisco',37.7549,-122.4394,5],['Daly City',37.6879,-122.4702,2],['Oakland',37.8044,-122.2412,3],['Berkeley',37.8715,-122.273,2],['Fremont',37.5485,-121.9886,3]];
+function makeHomes(n){
+  const r=rng(42),homes=[];
+  for(let i=0;i<n;i++){
+    const c=pick(r,CITIES,CITIES.map(x=>x[3]));
+    homes.push({
+      id:'H'+String(i+1).padStart(3,'0'), city:c[0],
+      lat:c[1]+(r()-.5)*0.045, lng:c[2]+(r()-.5)*0.05,
+      door:pick(r,[27,28,29,30,30,31,32,32,32,32,34,34,36,36]),
+      wifi:Math.round(pick(r,[3,6,8,12,18,25,35,50],[0.4,1.5,2,3,3,3,2,2])*(0.8+r()*0.4)),
+      outlet:r()>0.12, floors:pick(r,[1,2,3],[5,4,1]), kitchenUp:r()<0.05,
+      floor:pick(r,['Hardwood','Tile','Carpet','Mixed'],[4,2,2,3]),
+      layout:pick(r,['Island','L-shape','Galley','U-shape'],[3,3,2,2]),
+      dishwasher:r()>0.15, pets:pick(r,['None','Dog','Cat','Dog + cat'],[5,3,2,1]),
+      kids:r()<0.42, clutter:pick(r,[1,2,3,4,5],[1,3,4,3,1]), thresholds:pick(r,[0,1,2,3],[3,4,2,1])
+    });
+  }
+  return homes;
+}
+function assess(h,p){
+  const blockers=[],prep=[],kit=[],notes=[];
+  if(h.door<p.door-2) blockers.push('Doorway too narrow');
+  else if(h.door<p.door){prep.push('Remove door / swing-clear hinges on narrow doorway');kit.push('Swing-clear hinges')}
+  if(h.kitchenUp) blockers.push('Kitchen not on entry floor');
+  if(h.wifi<p.wifi/2) blockers.push('Wi-Fi too slow for data upload');
+  else if(h.wifi<p.wifi){prep.push('Install mesh Wi-Fi node near dock');kit.push('Mesh Wi-Fi node')}
+  if(!h.outlet){prep.push('Run cord / cover to dock location');kit.push('Flat extension + cord cover')}
+  if(h.thresholds>=2){prep.push(`Fit ${h.thresholds} threshold ramps`);kit.push('Threshold ramps ×'+h.thresholds)}
+  if(h.clutter>=p.clutter) prep.push('Family call: clear robot paths before install');
+  if(h.pets!=='None') notes.push('Pet plan at install: dock placement + no-go zones');
+  if(h.floor==='Carpet') notes.push('Check wheel traction on carpet in the first map run');
+  if(h.kids) notes.push('Walk the family through stop button and kid-safe zones');
+  const status=blockers.length?'Defer':prep.length?'Go with prep':'Go';
+  const score=Math.max(0,100-blockers.length*40-prep.length*9-notes.length*3-(h.clutter-1)*3);
+  return {blockers,prep,kit,notes,status,score};
+}
+
+// ---------- tabs ----------
+document.querySelectorAll('nav.tabs button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav.tabs button').forEach(x=>x.setAttribute('aria-selected',x===b));
+  document.querySelectorAll('section.tab').forEach(s=>s.classList.toggle('on',s.id==='tab-'+b.dataset.tab));
+  if(b.dataset.tab==='install'){setTimeout(()=>{map&&map.invalidateSize();renderInstall()},50)}
+  if(b.dataset.tab==='service')renderService();
+  if(b.dataset.tab==='eval')renderEval();
+});
+function bind(id,label,fmt,fn){const el=$('#c-'+id);const up=()=>{$('#v-'+id).textContent=fmt?fmt(+el.value):el.value;fn()};el.addEventListener('input',up);$('#v-'+id).textContent=fmt?fmt(+el.value):el.value}
+
+// ---------- 1. readiness ----------
+let HOMES=[],ASSESSED=[];
+function params(){return{door:+$('#c-door').value,wifi:+$('#c-wifi').value,clutter:+$('#c-clutter').value}}
+function renderReady(){
+  HOMES=makeHomes(+$('#c-n').value);const p=params();
+  ASSESSED=HOMES.map(h=>Object.assign({},h,assess(h,p)));
+  const go=ASSESSED.filter(h=>h.status==='Go').length,prep=ASSESSED.filter(h=>h.status==='Go with prep').length,def=ASSESSED.filter(h=>h.status==='Defer').length;
+  const kitN=ASSESSED.reduce((a,h)=>a+h.kit.length,0);
+  $('#ready-kpis').innerHTML=[
+    [go,'Go','install as-is'],[prep,'Go with prep','fixable before or at install'],[def,'Defer','not this wave'],[kitN,'Prep items to pack','across all installs']
+  ].map(k=>`<div class="card kpi"><div class="v">${k[0]}</div><div class="l">${k[1]}</div><div class="d">${k[2]}</div></div>`).join('');
+  const cls={Go:'go','Go with prep':'prep',Defer:'defer'};
+  $('#ready-table').innerHTML='<tr><th>Home</th><th>City</th><th>Status</th><th>Score</th><th>Doorway</th><th>Wi-Fi</th><th>Floor</th><th>Pets</th></tr>'+
+    ASSESSED.sort((a,b)=>b.score-a.score).map(h=>`<tr class="click" data-id="${h.id}"><td>${h.id}</td><td>${h.city}</td><td><span class="pill ${cls[h.status]}">${h.status}</span></td><td>${h.score}</td><td>${h.door}"</td><td>${h.wifi}</td><td>${h.floor}</td><td>${h.pets}</td></tr>`).join('');
+  document.querySelectorAll('#ready-table tr.click').forEach(tr=>tr.onclick=()=>showHome(tr.dataset.id));
+  const counts={};ASSESSED.forEach(h=>[...h.blockers,...h.prep.map(x=>x.replace(/\d+ /,''))].forEach(b=>counts[b]=(counts[b]||0)+1));
+  const top=Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0,7);
+  chart('ch-blockers',{type:'bar',data:{labels:top.map(x=>x[0].length>34?x[0].slice(0,33)+'…':x[0]),datasets:[{data:top.map(x=>x[1]),backgroundColor:css('--accent'),borderRadius:4}]},options:baseOpts({indexAxis:'y',plugins:{legend:{display:false}}})});
+  showHome(ASSESSED[Math.floor(ASSESSED.length/2)].id);
+}
+function showHome(id){
+  const h=ASSESSED.find(x=>x.id===id);if(!h)return;
+  const cls={Go:'go','Go with prep':'prep',Defer:'defer'};
+  $('#home-detail').innerHTML=`<h4>${h.id} · ${h.city} <span class="pill ${cls[h.status]}">${h.status}</span></h4>
+  <div class="row note">Readiness ${h.score}/100 <div class="bar" style="flex:1;min-width:80px"><i style="width:${h.score}%"></i></div></div>
+  <div style="margin-top:8px"><b>Home</b>: ${h.floors}-floor, ${h.layout} kitchen${h.kitchenUp?' (upstairs)':''}, ${h.floor.toLowerCase()} floors, ${h.dishwasher?'dishwasher':'no dishwasher'}, ${h.kids?'kids':'no kids'}, pets: ${h.pets.toLowerCase()}, clutter ${h.clutter}/5.</div>
+  ${h.blockers.length?`<div style="margin-top:8px"><b>Blockers</b><ul class="tight">${h.blockers.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}
+  ${h.prep.length?`<div style="margin-top:8px"><b>Prep before install</b><ul class="tight">${h.prep.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:'<div style="margin-top:8px">No prep needed.</div>'}
+  ${h.kit.length?`<div style="margin-top:8px"><b>Add to the van</b>: ${h.kit.join(', ')}</div>`:''}
+  ${h.notes.length?`<div style="margin-top:8px"><b>Install-day notes</b><ul class="tight">${h.notes.map(x=>`<li>${x}</li>`).join('')}</ul></div>`:''}
+  <div style="margin-top:8px" class="note">Owner: install lead calls the family 48h before to confirm prep and the arrival window.</div>`;
+}
+
+// ---------- 2. install ----------
+let map,layer;
+function kmeans(pts,k,seed){
+  const r=rng(seed);let C=pts.slice().sort(()=>r()-.5).slice(0,k).map(p=>({lat:p.lat,lng:p.lng}));let asg=[];
+  for(let it=0;it<25;it++){asg=pts.map(p=>{let bi=0,bd=1e9;C.forEach((c,i)=>{const d=hav(p,c);if(d<bd){bd=d;bi=i}});return bi});
+    C=C.map((c,i)=>{const m=pts.filter((_,j)=>asg[j]===i);return m.length?{lat:m.reduce((a,b)=>a+b.lat,0)/m.length,lng:m.reduce((a,b)=>a+b.lng,0)/m.length}:c})}
+  return asg;
+}
+function route(stops){
+  let path=[],left=stops.slice(),cur=BASE;
+  while(left.length){let bi=0,bd=1e9;left.forEach((s,i)=>{const d=hav(cur,s);if(d<bd){bd=d;bi=i}});cur=left.splice(bi,1)[0];path.push(cur)}
+  const len=p=>{let t=hav(BASE,p[0]);for(let i=1;i<p.length;i++)t+=hav(p[i-1],p[i]);return t+hav(p[p.length-1],BASE)};
+  let improved=true;while(improved){improved=false;for(let i=0;i<path.length-1;i++)for(let j=i+1;j<path.length;j++){const np=path.slice(0,i).concat(path.slice(i,j+1).reverse(),path.slice(j+1));if(len(np)<len(path)-1e-9){path=np;improved=true}}}
+  return path;
+}
+function renderInstall(){
+  if(!ASSESSED.length)renderReady();
+  const techs=+$('#c-techs').value,ins=+$('#c-ins').value,day=+$('#c-day').value,wave=+$('#c-wave').value;
+  const ok=ASSESSED.filter(h=>h.status!=='Defer').sort((a,b)=>b.score-a.score).slice(0,50);
+  // max installs one tech can do in a day given drive time (estimate 25 min between stops + 40 min each way)
+  const perDay=Math.max(1,Math.floor((day-80/60)/(ins+25/60)));
+  const waves=[];for(let i=0;i<ok.length;i+=wave)waves.push(ok.slice(i,i+wave));
+  const rows=[],routes=[];let dayNo=0,totalDrive=0,late=0;
+  waves.forEach((w,wi)=>{
+    // sweep: order by bearing from base, then cut into tech-days of perDay stops
+    const ang=h=>Math.atan2(h.lat-BASE.lat,h.lng-BASE.lng);
+    const sw=w.slice().sort((a,b)=>ang(a)-ang(b));
+    const days=[];for(let i=0;i<sw.length;i+=perDay)days.push(sw.slice(i,i+perDay));
+    days.forEach((g,di)=>{
+      if(di%techs===0)dayNo++;
+      const tech='Tech '+(di%techs+1);const path=route(g);let t=8,prev=BASE,drive=0;const stops=[];
+      path.forEach(s=>{const d=driveMin(prev,s);drive+=d;t+=d/60;stops.push({id:s.id,city:s.city,arrive:t});t+=ins;prev=s});
+      const back=driveMin(prev,BASE);drive+=back;t+=back/60;totalDrive+=drive;if(t>8+day)late++;
+      rows.push({wave:wi+1,day:dayNo,tech,stops,drive,end:t,over:t>8+day});routes.push({path,tech:di%techs,wave:wi});
+    });
+    dayNo++; // review day after each wave
+  });
+  const workdays=dayNo;
+  $('#install-kpis').innerHTML=[
+    [ok.length,'Homes installed','top-scoring Go / Go-with-prep homes'],[waves.length,'Waves','with a review day after each'],[workdays,'Working days','first install to last review'],[Math.round(totalDrive/60)+' h','Total drive time',`${perDay} installs per tech-day max`]
+  ].map(k=>`<div class="card kpi"><div class="v">${k[0]}</div><div class="l">${k[1]}</div><div class="d">${k[2]}</div></div>`).join('');
+  $('#install-table').innerHTML='<tr><th>Wave</th><th>Day</th><th>Tech</th><th>Stops (arrival)</th><th>Drive</th><th>Done by</th></tr>'+rows.map(r=>`<tr><td>${r.wave}</td><td>${r.day}</td><td>${r.tech}</td><td>${r.stops.map(s=>`${s.id} ${s.city} (${fmtT(s.arrive)})`).join(' → ')}</td><td>${Math.round(r.drive)} min</td><td style="color:${r.over?css('--bad'):'inherit'}">${fmtT(r.end)}</td></tr>`).join('');
+  if(!map){map=L.map('map',{scrollWheelZoom:false}).setView([37.55,-122.2],9);L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap'}).addTo(map)}
+  if(layer)layer.remove();layer=L.layerGroup().addTo(map);
+  const pal=['#2f6b4f','#2f5d8a','#b7791f','#8a3f8a','#b23b3b','#3f8a86'];
+  L.circleMarker([BASE.lat,BASE.lng],{radius:8,color:'#111',fillColor:'#fff',fillOpacity:1,weight:3}).bindTooltip('Base (assumed)').addTo(layer);
+  routes.forEach(r=>{const c=pal[r.wave%pal.length];const ll=[[BASE.lat,BASE.lng],...r.path.map(p=>[p.lat,p.lng]),[BASE.lat,BASE.lng]];L.polyline(ll,{color:c,weight:2.5,opacity:.75}).addTo(layer);r.path.forEach(p=>L.circleMarker([p.lat,p.lng],{radius:5,color:c,fillColor:c,fillOpacity:.9,weight:1}).bindTooltip(`${p.id} · ${p.city} · wave ${r.wave+1}`).addTo(layer))});
+  ASSESSED.filter(h=>h.status==='Defer').forEach(h=>L.circleMarker([h.lat,h.lng],{radius:4,color:'#999',fillOpacity:0,weight:1,dashArray:'2'}).bindTooltip(`${h.id} deferred: ${h.blockers.join(', ')}`).addTo(layer));
+}
+
+// ---------- 3. service ----------
+const MODES=[ // name, base daily prob per robot, tier weights [P0..P3], remote-fixable?, part
+  ['Stuck / lost localization',0.016,[0,2,5,1],true,null],
+  ['Gripper or wrist fault',0.006,[1,4,1,0],false,'Gripper module'],
+  ['Not charging at dock',0.005,[2,4,1,0],false,'Dock power kit'],
+  ['App / software crash',0.010,[0,3,5,2],true,null],
+  ['Camera or sensor dirty / misaligned',0.007,[0,1,4,1],false,'Sensor clean + align kit'],
+  ['Wheel / drive wear',0.002,[1,3,1,0],false,'Wheel + drive assembly'],
+  ['Family request (move dock, new zone)',0.006,[0,0,1,5],true,null]
+];
+const TIERS=[{t:'P0',name:'Unsafe or fully down',target:1,desc:'Robot off, safety concern, or family cannot use it'},{t:'P1',name:'Core task broken',target:2,desc:'A main chore fails every time'},{t:'P2',name:'Degraded',target:5,desc:'Works with retries or help'},{t:'P3',name:'Request / cosmetic',target:10,desc:'Batched into the next planned visit'}];
+function renderService(){
+  const N=+$('#c-robots').value,T=+$('#c-stechs').value,V=+$('#c-visits').value,REM=+$('#c-remote').value/100,RATE=+$('#c-rate').value,D=+$('#c-days').value,BUSY=+$('#c-busy').value/100;
+  const KITHIT=0.8, FIRSTFIX=0.85; // assumed: part already in van 80% of the time; visit fixes it first time 85%
+  const r=rng(7);let queue=[],done=[],backlog=[],id=0;const parts={};
+  for(let d=0;d<D;d++){
+    for(let b=0;b<N;b++)MODES.forEach(m=>{if(r()<m[1]*RATE){const tier=+pick(r,[0,1,2,3],m[2]);const tk={id:id++,mode:m[0],tier,open:d,part:m[4],ready:d};
+      if(m[3]&&r()<REM){tk.close=d+(r()<0.5?0:1);done.push(tk)}
+      else{if(m[4]&&r()>KITHIT)tk.ready=d+3;queue.push(tk)}}});
+    // tech capacity left after installs / planned maintenance, with day-to-day noise
+    let cap=Math.round(T*V*(1-BUSY)*(0.8+r()*0.4));
+    queue.sort((a,b)=>a.tier-b.tier||a.open-b.open);
+    const served=[];
+    for(const tk of queue){if(cap<=0)break;if(tk.ready>d)continue;if(tk.tier===3&&d-tk.open<5)continue;cap--;
+      if(r()<FIRSTFIX){tk.close=d+1;served.push(tk);if(tk.part)parts[tk.part]=(parts[tk.part]||0)+1}else{tk.ready=d+2}}
+    queue=queue.filter(t=>!served.includes(t));done.push(...served);backlog.push(queue.length);
+  }
+  const all=done.concat(queue.map(t=>Object.assign({},t,{close:D})));
+  const sla=TIERS.map((T_,i)=>{const ts=all.filter(t=>t.tier===i);const hit=ts.filter(t=>t.close-t.open<=T_.target).length;return ts.length?hit/ts.length:1});
+  const mttr=done.length?done.reduce((a,t)=>a+(t.close-t.open),0)/done.length:0;
+  const downDays=all.filter(t=>t.tier<=1).reduce((a,t)=>a+Math.max(0,t.close-t.open),0);
+  const uptime=Math.max(0,1-downDays/(N*D));
+  $('#svc-kpis').innerHTML=[
+    [(uptime*100).toFixed(1)+'%','Robot uptime','robot-days without an open P0/P1'],[(sla[0]*100).toFixed(0)+'% · '+(sla[1]*100).toFixed(0)+'%','P0 · P1 on time','within 1 and 2 days'],[mttr.toFixed(1)+' d','Mean time to resolve','all tiers'],[all.length,'Tickets',`${(all.length/N/(D/30)).toFixed(1)} per robot per month`]
+  ].map(k=>`<div class="card kpi"><div class="v">${k[0]}</div><div class="l">${k[1]}</div><div class="d">${k[2]}</div></div>`).join('');
+  chart('ch-backlog',{type:'line',data:{labels:backlog.map((_,i)=>'D'+(i+1)),datasets:[{label:'Waiting for visit',data:backlog,borderColor:css('--accent'),backgroundColor:css('--accent-soft'),fill:true,pointRadius:0,tension:.25}]},options:baseOpts({plugins:{legend:{display:false}},scales:{x:{ticks:{color:css('--muted'),maxTicksLimit:8},grid:{display:false}},y:{beginAtZero:true,ticks:{color:css('--muted'),precision:0},grid:{color:css('--line')}}}})});
+  chart('ch-sla',{type:'bar',data:{labels:TIERS.map(t=>`${t.t} (≤${t.target}d)`),datasets:[{data:sla.map(x=>Math.round(x*100)),backgroundColor:[css('--p0'),css('--p1'),css('--p2'),css('--p3')],borderRadius:4}]},options:baseOpts({plugins:{legend:{display:false}},scales:{x:{ticks:{color:css('--muted')},grid:{display:false}},y:{min:0,max:100,ticks:{color:css('--muted'),callback:v=>v+'%'},grid:{color:css('--line')}}}})});
+  $('#tier-table').innerHTML='<tr><th>Tier</th><th>Means</th><th>Respond within</th><th>Tickets</th><th>On time</th></tr>'+TIERS.map((t,i)=>`<tr><td><span class="pill tier t${i}">${t.t}</span></td><td>${t.name}<div class="note">${t.desc}</div></td><td>${t.target} day${t.target>1?'s':''}</td><td>${all.filter(x=>x.tier===i).length}</td><td>${Math.round(sla[i]*100)}%</td></tr>`).join('');
+  $('#kit-table').innerHTML='<tr><th>Part</th><th>Used in sim</th><th>Per van, 2 weeks</th></tr>'+Object.entries(parts).sort((a,b)=>b[1]-a[1]).map(([p,c])=>`<tr><td>${p}</td><td>${c}</td><td>${Math.max(1,Math.ceil(c/D*14*1.5/T))}</td></tr>`).join('');
+  $('#svc-insight').innerHTML=insight(sla,uptime,backlog,T,V,BUSY);
+}
+function insight(sla,up,bl,T,V,B){
+  const peak=Math.max(...bl),cap=(T*V*(1-B)).toFixed(1);
+  if(sla[0]<0.9||sla[1]<0.85) return `<b>Read:</b> P0/P1 response is slipping. About ${cap} visits a day are left for service, and the queue peaks at ${peak}. Options, cheapest first: raise the remote-fix rate (better runbooks and remote tools), stock the van kit so parts don't add days, or free tech time from installs during service-heavy weeks.`;
+  if(peak>8) return `<b>Read:</b> P0/P1 are on time but lower tiers pile up (peak ${peak} waiting). That's fine if P2/P3 get batched into planned visits; watch that families don't feel ignored.`;
+  return `<b>Read:</b> with about ${cap} service visits a day, the team holds every tier. Push the issue rate or robot count to see where it breaks; that break point is the hiring trigger for the next tech.`;
+}
+// ---------- 4. eval ----------
+function renderEval(){
+  if(!ASSESSED.length)renderReady();
+  const homes=ASSESSED.filter(h=>h.status!=='Defer');const n=homes.length;
+  const conds=[['Carpet or mixed floors',h=>h.floor==='Carpet'||h.floor==='Mixed'],['Galley or U-shape kitchen',h=>h.layout==='Galley'||h.layout==='U-shape'],['Dog in the home',h=>h.pets.includes('Dog')],['Cat in the home',h=>h.pets.includes('Cat')],['Kids in the home',h=>h.kids],['Clutter 4–5 of 5',h=>h.clutter>=4],['No dishwasher (hand-wash flow)',h=>!h.dishwasher],['2+ thresholds on the path',h=>h.thresholds>=2]];
+  const evalMix=$('#c-mix').value==='lab'?[0.1,0.15,0.05,0.05,0.1,0.05,0.05,0.1]:[0.35,0.3,0.15,0.1,0.25,0.2,0.1,0.2];
+  const rows=conds.map((c,i)=>{const share=homes.filter(c[1]).length/n;return{name:c[0],beta:share,ev:evalMix[i],gap:share-evalMix[i],homes:homes.filter(c[1]).length}});
+  chart('ch-eval',{type:'bar',data:{labels:rows.map(r=>r.name),datasets:[{label:'Beta homes',data:rows.map(r=>Math.round(r.beta*100)),backgroundColor:css('--accent'),borderRadius:3},{label:'Eval scenes',data:rows.map(r=>Math.round(r.ev*100)),backgroundColor:css('--warn'),borderRadius:3}]},options:baseOpts({indexAxis:'y',scales:{x:{max:100,ticks:{color:css('--muted'),callback:v=>v+'%'},grid:{color:css('--line')}},y:{ticks:{color:css('--muted')},grid:{display:false}}}})});
+  const k=+$('#c-build').value;
+  const ranked=rows.filter(r=>r.gap>0).sort((a,b)=>b.gap*b.homes-a.gap*a.homes).slice(0,k);
+  $('#eval-table').innerHTML='<tr><th>#</th><th>Scene to build</th><th>Beta</th><th>Eval</th><th>Gap</th></tr>'+ranked.map((r,i)=>`<tr><td>${i+1}</td><td>${r.name}</td><td>${Math.round(r.beta*100)}%</td><td>${Math.round(r.ev*100)}%</td><td style="color:${css('--bad')}">+${Math.round(r.gap*100)} pts</td></tr>`).join('')||'<tr><td colspan="5">Eval mix already covers the beta.</td></tr>';
+}
+
+// ---------- wire ----------
+bind('door',null,null,renderReady);bind('wifi',null,null,renderReady);bind('clutter',null,null,renderReady);bind('n',null,null,renderReady);
+['techs','ins','day','wave'].forEach(k=>bind(k,null,null,renderInstall));
+bind('robots',null,null,renderService);bind('stechs',null,null,renderService);bind('visits',null,null,renderService);
+bind('remote',null,v=>v+'%',renderService);bind('busy',null,v=>v+'%',renderService);bind('rate',null,v=>v.toFixed(2).replace(/0$/,'')+'×',renderService);bind('days',null,null,renderService);
+bind('build',null,null,renderEval);$('#c-mix').onchange=renderEval;
+renderReady();
+</script>
+</body>
+</html>
